@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Fenboard
+Comment=Configure Fenboard input overlay
+Exec=fenboard gui
+Icon=preferences-desktop-keyboard
+Type=Application
+Categories=Utility;Settings;
