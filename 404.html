@@ -1,15 +1,22 @@
-<!doctype html>
-<html lang="en" class="dark">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23fde047'%3E%3Cpath d='M3 5h18v14H3V5zm2 2v10h14V7H5zm2 2h2v2H7V9zm4 0h2v2h-2V9zm4 0h2v2h-2V9z'/%3E%3C/svg%3E" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Fenboard | Zero-bloat Wayland Input Overlay</title>
-    <meta name="description" content="A zero-bloat Wayland input overlay that visualizes keyboard and mouse inputs in real time. Built for screen recording with GPU Screen Recorder on wlr-layer-shell compositors." />
-    <script type="module" crossorigin src="/Fenboard/assets/index-CBcXE5Xz.js"></script>
-    <link rel="stylesheet" crossorigin href="/Fenboard/assets/index-DUKfixsk.css">
-  </head>
-  <body>
-    <div id="root"></div>
-  </body>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Fenboard</title>
+  <script>
+    // SPA redirect for GitHub Pages
+    // Converts /Fenboard/install to /Fenboard/?/install
+    // so index.html can pick it up via BrowserRouter
+    var pathSegmentsToKeep = 1; // /Fenboard is segment 1
+    var l = window.location;
+    l.replace(
+      l.protocol + '//' + l.hostname + (l.port ? ':' + l.port : '') +
+      l.pathname.split('/').slice(0, 1 + pathSegmentsToKeep).join('/') + '/?/' +
+      l.pathname.slice(1).split('/').slice(pathSegmentsToKeep).join('/').replace(/&/g, '~and~') +
+      (l.search ? '&' + l.search.slice(1).replace(/&/g, '~and~') : '') +
+      l.hash
+    );
+  </script>
+</head>
+<body></body>
 </html>
