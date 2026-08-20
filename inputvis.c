@@ -152,12 +152,12 @@ static void load_config(const char *path) {
     config.keyboard_offset_y = 0;
 
     struct key_config defs[] = {
-        {"W", 25, 76, 10, 60, 60},
-        {"A", 38, 10, 76, 60, 60},
-        {"S", 39, 76, 76, 60, 60},
-        {"D", 40, 142, 76, 60, 60},
-        {"SHIFT", 50, 10, 142, 86, 45},
-        {"SPACE", 65, 102, 142, 100, 45}
+        {"W", 17, 76, 10, 60, 60},
+        {"A", 30, 10, 76, 60, 60},
+        {"S", 31, 76, 76, 60, 60},
+        {"D", 32, 142, 76, 60, 60},
+        {"SHIFT", 42, 10, 142, 86, 45},
+        {"SPACE", 57, 102, 142, 100, 45}
     };
     config.num_keys = 6;
     for (int i=0; i<6; i++) config.keys[i] = defs[i];
@@ -875,7 +875,7 @@ static void process_libinput_events(void) {
         if (type == LIBINPUT_EVENT_KEYBOARD_KEY) {
             struct libinput_event_keyboard *kb =
                 libinput_event_get_keyboard_event(ev);
-            uint32_t code = libinput_event_keyboard_get_key(kb) + 8;
+            uint32_t code = libinput_event_keyboard_get_key(kb);
             enum libinput_key_state state =
                 libinput_event_keyboard_get_key_state(kb);
             /* Use kernel event timestamp — avoids clock_gettime syscall */
@@ -1029,6 +1029,7 @@ int main(int argc, char **argv) {
     app.height = config.height;
 
     /* signals */
+    signal(SIGPIPE, SIG_IGN);
     struct sigaction sa = { .sa_handler = sig_handler };
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);

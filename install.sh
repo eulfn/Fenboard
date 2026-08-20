@@ -468,12 +468,12 @@ layout_mode = auto
 layout_swap = false
 
 # Key definitions: label,scancode,x,y,w,h
-key = W,25,76,10,60,60
-key = A,38,10,76,60,60
-key = S,39,76,76,60,60
-key = D,40,142,76,60,60
-key = SHIFT,50,10,142,86,45
-key = SPACE,65,102,142,100,45
+key = W,17,76,10,60,60
+key = A,30,10,76,60,60
+key = S,31,76,76,60,60
+key = D,32,142,76,60,60
+key = SHIFT,42,10,142,86,45
+key = SPACE,57,102,142,100,45
 
 # Mouse section
 mouse_offset_x = 214

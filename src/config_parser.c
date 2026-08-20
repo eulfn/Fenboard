@@ -25,7 +25,7 @@ void config_read(const char *path, struct fenboard_config *cfg) {
     char line[256];
     while (fgets(line, sizeof(line), f)) {
         char *trimmed = trim_whitespace(line);
-        if (trimmed[0] == '#' || trimmed[0] == '\0') continue;
+        if (*trimmed == '#' || *trimmed == '\0') continue;
         
         char *eq = strchr(trimmed, '=');
         if (!eq) continue;
