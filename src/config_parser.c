@@ -4,7 +4,6 @@
 #include <string.h>
 #include <ctype.h>
 #include <sys/stat.h>
-#include <libgen.h>
 
 static char *trim_whitespace(char *str) {
     while(isspace((unsigned char)*str)) str++;
@@ -17,7 +16,6 @@ static char *trim_whitespace(char *str) {
 
 void config_read(const char *path, struct fenboard_config *cfg) {
     cfg->num_entries = 0;
-    cfg->num_keys = 0;
     
     FILE *f = fopen(path, "r");
     if (!f) return;
@@ -34,15 +32,8 @@ void config_read(const char *path, struct fenboard_config *cfg) {
         char *key = trim_whitespace(trimmed);
         char *val = trim_whitespace(eq + 1);
         
-        if (strcmp(key, "key") == 0) {
-            if (cfg->num_keys < 16) {
-                strncpy(cfg->keys_list[cfg->num_keys], val, VAL_LEN - 1);
-                cfg->keys_list[cfg->num_keys][VAL_LEN - 1] = '\0';
-                cfg->num_keys++;
-            }
-        } else {
-            config_set(cfg, key, val);
-        }
+        /* key= lines are never edited here; config_write copies them verbatim */
+        if (strcmp(key, "key") != 0) config_set(cfg, key, val);
     }
     fclose(f);
 }
@@ -73,30 +64,17 @@ void config_set(struct fenboard_config *cfg, const char *key, const char *val) {
     }
 }
 
-void config_clear_keys(struct fenboard_config *cfg) {
-    cfg->num_keys = 0;
-}
-
-void config_add_key(struct fenboard_config *cfg, const char *val) {
-    if (cfg->num_keys < 16) {
-        strncpy(cfg->keys_list[cfg->num_keys], val, VAL_LEN - 1);
-        cfg->keys_list[cfg->num_keys][VAL_LEN - 1] = '\0';
-        cfg->num_keys++;
-    }
-}
-
 void config_write(const char *path, const struct fenboard_config *cfg) {
     char tmp_path[512];
     snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", path);
     
-    char path_copy[512];
-    strncpy(path_copy, path, sizeof(path_copy));
-    char *dir = dirname(path_copy);
-    
-    // Simple mkdir -p for the parent dir if it doesn't exist
-    char cmd[512];
-    snprintf(cmd, sizeof(cmd), "mkdir -p \"%s\"", dir);
-    system(cmd);
+    /* mkdir -p of the parent dir, without a shell */
+    char dir[512];
+    snprintf(dir, sizeof(dir), "%s", path);
+    for (char *p = dir + 1; *p; p++) {
+        if (*p != '/') continue;
+        *p = '\0'; mkdir(dir, 0755); *p = '/';
+    }
     
     FILE *in = fopen(path, "r");
     FILE *out = fopen(tmp_path, "w");
@@ -128,10 +106,6 @@ void config_write(const char *path, const struct fenboard_config *cfg) {
             *eq = '\0';
             char *key = trim_whitespace(trimmed);
             
-            if (strcmp(key, "key") == 0) {
-                continue; // Skip key lines, we rewrite them at the end
-            }
-            
             const char *val = config_get(cfg, key);
             if (val) {
                 fprintf(out, "%s = %s\n", key, val);
@@ -151,13 +125,6 @@ void config_write(const char *path, const struct fenboard_config *cfg) {
     for (int i = 0; i < cfg->num_entries; i++) {
         if (!written[i]) {
             fprintf(out, "%s = %s\n", cfg->entries[i].key, cfg->entries[i].val);
-        }
-    }
-    
-    if (cfg->num_keys > 0) {
-        fprintf(out, "\n");
-        for (int i = 0; i < cfg->num_keys; i++) {
-            fprintf(out, "key = %s\n", cfg->keys_list[i]);
         }
     }
     

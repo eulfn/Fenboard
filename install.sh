@@ -228,7 +228,11 @@ for lib in wayland-client wayland-protocols cairo libinput libudev gtk4 libadwai
         ver=$(pkg-config --modversion "$lib" 2>/dev/null) || ver="?"
         check_pass "$name ($lib $ver)"
     else
-        check_fail "$name ($lib) — not found"
+        if [[ $lib == gtk4 || $lib == libadwaita-1 ]]; then
+            check_warn "$name ($lib) — not found, GUI will be skipped (CLI + overlay still build)"
+        else
+            check_fail "$name ($lib) — not found"
+        fi
         MISSING_LIBS+=("$lib")
         # Suggest package name based on distro
         case "$PKG_MGR" in
@@ -243,13 +247,14 @@ done
 # ── 6. Input Device Access ───────────────────────────────────
 header "6. Input Device Access"
 
+NEED_INPUT_GROUP=false
 if [[ -r /dev/input/event0 ]] 2>/dev/null; then
     check_pass "/dev/input/* is readable by current user"
-elif groups 2>/dev/null | grep -qw input; then
+elif id -nG 2>/dev/null | grep -qw input; then
     check_pass "User is in 'input' group"
 else
-    check_warn "Cannot read /dev/input/* — inputvis binary will need suid bit"
-    info "The installer will set chmod u+s on the installed binary"
+    NEED_INPUT_GROUP=true
+    check_warn "Cannot read /dev/input/* — installer will add $USER to the 'input' group (re-login needed)"
 fi
 
 # ── 7. Existing Installation ─────────────────────────────────
@@ -351,7 +356,7 @@ echo ""
 info "Install prefix: $PREFIX"
 info "Binaries: $PREFIX/bin/inputvis, $PREFIX/bin/fenboard"
 info "Desktop: $PREFIX/share/applications/fenboard.desktop"
-info "inputvis will be installed with suid bit for /dev/input access"
+$NEED_INPUT_GROUP && info "$USER will be added to the 'input' group for /dev/input access"
 echo ""
 
 if ! $SKIP_CONFIRM; then
@@ -422,12 +427,13 @@ info "Installing binaries and desktop file..."
 sudo ninja -C build install 2>&1 | sed 's/^/  /'
 echo ""
 
-# Set suid on inputvis for /dev/input access
+# /dev/input access via the 'input' group, not a setuid-root binary
 INPUTVIS_BIN="$PREFIX/bin/inputvis"
-if [[ -f "$INPUTVIS_BIN" ]]; then
-    info "Setting suid bit on $INPUTVIS_BIN..."
-    sudo chmod u+s "$INPUTVIS_BIN"
-    ok "suid bit set — inputvis can read /dev/input/*"
+[[ -u "$INPUTVIS_BIN" ]] && sudo chmod u-s "$INPUTVIS_BIN"
+if $NEED_INPUT_GROUP; then
+    info "Adding $USER to the 'input' group..."
+    sudo usermod -aG input "$USER"
+    ok "Added — log out and back in for it to take effect"
 fi
 
 # Create default config if none exists
@@ -441,11 +447,9 @@ font = Inter
 font_size = 16
 scale = 1.3
 time_threshold = 50000
-threshold_life = 150000
 
 # Colors (RRGGBBAA hex)
 color_active = fde047dd
-color_inactive = 00000000
 color_outline = 99999999
 color_text = ffffffff
 color_background = 00000000

@@ -270,6 +270,24 @@ static void on_master_toggle(GtkSwitch *sw, GParamSpec *p, gpointer u) {
     } else { send_command("stop", NULL, 0); }
 }
 
+static const char *const controller_modes[] = {"off", "auto", "on"};
+
+static void on_controller_changed(AdwComboRow *combo, GParamSpec *p, gpointer u) {
+    (void)p; (void)u;
+    if (initializing) return;
+    guint idx = adw_combo_row_get_selected(combo);
+    if (idx > 2) return;
+    config_set(&cfg, "controller", controller_modes[idx]);
+    save_and_reload();
+}
+
+static void on_timer_toggle(GtkSwitch *sw, GParamSpec *p, gpointer u) {
+    (void)p; (void)u;
+    if (initializing) return;
+    config_set(&cfg, "timer_enabled", gtk_switch_get_active(sw) ? "on" : "off");
+    save_and_reload();
+}
+
 static void on_kb_toggle(GtkSwitch *sw, GParamSpec *p, gpointer u) {
     (void)p; (void)u;
     config_set(&cfg, "keyboard", gtk_switch_get_active(sw) ? "on" : "off");
@@ -453,8 +471,40 @@ static void on_activate(GtkApplication *app, gpointer u) {
     adw_action_row_add_suffix(mmr, msw2);
     adw_preferences_group_add(gen, GTK_WIDGET(mmr));
 
+    /* Controller: off / auto (only while a gamepad is connected) / on */
+    GtkStringList *csl = gtk_string_list_new((const char*const[]){"Off","Auto (when connected)","Always",NULL});
+    AdwComboRow *ccr = ADW_COMBO_ROW(adw_combo_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ccr), "Controller");
+    adw_combo_row_set_model(ccr, G_LIST_MODEL(csl));
+    const char *cv = config_get(&cfg, "controller");
+    guint cidx = 1;
+    for (guint i = 0; cv && i < 3; i++) if (strcmp(cv, controller_modes[i]) == 0) cidx = i;
+    adw_combo_row_set_selected(ccr, cidx);
+    g_signal_connect(ccr, "notify::selected", G_CALLBACK(on_controller_changed), NULL);
+    adw_preferences_group_add(gen, GTK_WIDGET(ccr));
+
     add_float_spin_row(gen, "Keyboard Scale", "scale", 1.3);
     add_float_spin_row(gen, "Mouse Scale", "mouse_scale", 1.3);
+    add_float_spin_row(gen, "Controller Scale", "controller_scale", 1.3);
+
+    /* ── Match Timer ── */
+    AdwPreferencesGroup *tim = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
+    adw_preferences_group_set_title(tim, "Match Timer");
+    adw_preferences_page_add(page, tim);
+    adw_preferences_group_set_description(tim,
+        "F1/F2 select player · mouse thumb button starts/pauses · Super+A/S resets P1/P2");
+    const char *tv = config_get(&cfg, "timer_enabled");
+    GtkWidget *tsw = gtk_switch_new();
+    gtk_widget_set_valign(tsw, GTK_ALIGN_CENTER);
+    gtk_switch_set_active(GTK_SWITCH(tsw), !tv || strcmp(tv, "on") == 0 || strcmp(tv, "true") == 0);
+    g_signal_connect(tsw, "notify::active", G_CALLBACK(on_timer_toggle), NULL);
+    AdwActionRow *tr = ADW_ACTION_ROW(adw_action_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(tr), "Show Timer");
+    adw_action_row_add_suffix(tr, tsw);
+    adw_preferences_group_add(tim, GTK_WIDGET(tr));
+    add_float_spin_row(tim, "Timer Scale", "timer_scale", 1.0);
+    add_spin_row(tim, "Horizontal Offset", "timer_offset_x", 0);
+    add_spin_row(tim, "Top Margin", "timer_offset_y", 18);
 
     /* ── Position ── */
     AdwPreferencesGroup *pos = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
@@ -554,6 +604,8 @@ static void on_activate(GtkApplication *app, gpointer u) {
     sp_ky = add_spin_row(man, "Keyboard Y", "keyboard_offset_y", ds.kb_y);
     sp_mx = add_spin_row(man, "Mouse X",    "mouse_offset_x",    ds.mx);
     sp_my = add_spin_row(man, "Mouse Y",    "mouse_offset_y",    ds.my);
+    add_spin_row(man, "Controller X", "controller_offset_x", 0);
+    add_spin_row(man, "Controller Y", "controller_offset_y", 260);
 
     /* ── Colors ── */
     AdwPreferencesGroup *col = ADW_PREFERENCES_GROUP(adw_preferences_group_new());

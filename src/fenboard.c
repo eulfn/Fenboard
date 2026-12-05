@@ -8,25 +8,17 @@
 #include <stdbool.h>
 #include "config_parser.h"
 
-#define SOCK_PATH "/tmp/inputvis.sock"
-#define CONFIG_PATH_SUFFIX "/.config/inputvis/config.ini"
-
+#ifdef HAVE_GUI
 extern int run_gui(int argc, char **argv);
+#endif
 
-char *get_config_path() {
-    static char path[512];
-    const char *home = getenv("HOME");
-    if (home) {
-        snprintf(path, sizeof(path), "%s%s", home, CONFIG_PATH_SUFFIX);
-    }
-    return path;
-}
+char *get_config_path(void) { return inputvis_config_path(); }
 
 static bool is_running() {
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0) return false;
     struct sockaddr_un addr = { .sun_family = AF_UNIX };
-    strncpy(addr.sun_path, SOCK_PATH, sizeof(addr.sun_path) - 1);
+    strncpy(addr.sun_path, inputvis_sock_path(), sizeof(addr.sun_path) - 1);
     if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0) {
         char buf[256];
         send(fd, "status\n", 7, 0);
@@ -47,7 +39,7 @@ void send_command(const char *cmd, char *out_resp, size_t max_len) {
     if (fd < 0) return;
     
     struct sockaddr_un addr = { .sun_family = AF_UNIX };
-    strncpy(addr.sun_path, SOCK_PATH, sizeof(addr.sun_path) - 1);
+    strncpy(addr.sun_path, inputvis_sock_path(), sizeof(addr.sun_path) - 1);
     
     struct timeval tv = {2, 0};
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tv, sizeof(tv));
@@ -79,6 +71,8 @@ static void print_usage() {
            "  set <key> <value>      Set config value\n"
            "  swap                   Swap keyboard/mouse positions\n"
            "  reload                 Force config reload\n"
+           "  match <cmd> [1|2]      Match timer: toggle|start|pause|switch|reset|winner|status\n"
+           "                         (no player number = the active player; reset alone = both)\n"
            "  config                 Print config file path\n"
            "  gui                    Launch the graphical configurator\n");
 }
@@ -92,9 +86,14 @@ int main(int argc, char **argv) {
     const char *cmd = argv[1];
 
     if (strcmp(cmd, "gui") == 0) {
+#ifdef HAVE_GUI
         // Strip the first argument so GTK doesn't try to open "gui" as a file
         char *gui_argv[2] = { argv[0], NULL };
         return run_gui(1, gui_argv);
+#else
+        fprintf(stderr, "fenboard was built without the GUI (gtk4/libadwaita not found at build time).\n");
+        return 1;
+#endif
     } else if (strcmp(cmd, "start") == 0) {
         if (is_running()) {
             printf("Overlay is already running.\n");
@@ -127,8 +126,12 @@ int main(int argc, char **argv) {
         const char *keys[] = {"anchor", "layout_mode", "color_active", "color_outline", "color_text",
                               "keyboard", "mouse", "layout_swap",
                               "keyboard_offset_x", "keyboard_offset_y",
-                              "mouse_offset_x", "mouse_offset_y"};
-        for (int i = 0; i < sizeof(keys)/sizeof(keys[0]); i++) {
+                              "mouse_offset_x", "mouse_offset_y",
+                              "controller", "controller_scale",
+                              "controller_offset_x", "controller_offset_y", "controller_swap_xy",
+                              "timer_enabled", "timer_offset_x", "timer_offset_y",
+                              "timer_scale", "timer_font_size"};
+        for (size_t i = 0; i < sizeof(keys)/sizeof(keys[0]); i++) {
             const char *val = config_get(&cfg, keys[i]);
             if (val) printf("  %s = %s\n", keys[i], val);
         }
@@ -142,6 +145,17 @@ int main(int argc, char **argv) {
         send_command("reload", resp, sizeof(resp));
         if (resp[0]) printf("Reload: %s\n", resp);
         else fprintf(stderr, "Overlay is not running.\n");
+    } else if (strcmp(cmd, "match") == 0) {
+        if (argc < 3) {
+            fprintf(stderr, "Usage: fenboard match <toggle|start|pause|switch|reset|winner|status> [1|2]\n");
+            return 1;
+        }
+        char mcmd[64], resp[256];
+        snprintf(mcmd, sizeof(mcmd), "match %s%s%s", argv[2], argc > 3 ? " " : "", argc > 3 ? argv[3] : "");
+        send_command(mcmd, resp, sizeof(resp));
+        if (!resp[0]) { fprintf(stderr, "Overlay is not running.\n"); return 1; }
+        printf("%s\n", resp);
+        if (strncmp(resp, "error", 5) == 0) return 1;
     } else if (strcmp(cmd, "config") == 0) {
         printf("%s\n", get_config_path());
     } else if (strcmp(cmd, "set") == 0) {

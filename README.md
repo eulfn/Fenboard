@@ -4,17 +4,17 @@ A zero-bloat Wayland input overlay that visualizes keyboard and mouse inputs in 
 
 ## Features
 
-- **Single-binary C overlay** — sub-5MB RSS, 60fps-capped, double-buffered rendering
+- **Single-binary C overlay** — ~4MB PSS, 60fps-capped, double-buffered rendering
 - **Native Wayland** — `wlr-layer-shell` overlay with click-through transparency
 - **GTK4/Libadwaita configurator** — visual settings GUI with live drag-to-position
 - **CLI control** — `fenboard start/stop/toggle/set/swap/reload`
-- **IPC** — Unix socket at `/tmp/inputvis.sock` for runtime config changes
+- **IPC** — Unix socket at `$XDG_RUNTIME_DIR/inputvis.sock` (owner-only) for runtime config changes
 - **Cairo rendering** — Bezier-curve mouse shapes, rounded keyboard keys, configurable colors
 
 ## Requirements
 
-**Compositor:** Any wlr-layer-shell compositor (Hyprland, Sway, Wayfire, river, labwc)
-> GNOME (Mutter) and KDE (KWin) are **not** supported — they don't implement wlr-layer-shell.
+**Compositor:** Any compositor that advertises `zwlr_layer_shell_v1` (Hyprland, Sway, Wayfire, river, labwc, KDE Plasma 6 / KWin)
+> GNOME (Mutter) is **not** supported — it doesn't implement wlr-layer-shell.
 
 **Dependencies:**
 
@@ -53,11 +53,12 @@ Options:
 meson setup build -Dbuildtype=release
 ninja -C build
 sudo cp build/inputvis /usr/bin/inputvis
-sudo chmod u+s /usr/bin/inputvis
 sudo cp build/fenboard /usr/bin/fenboard
 ```
 
-> `inputvis` needs the suid bit (`chmod u+s`) to read `/dev/input/*` devices.
+> `inputvis` reads `/dev/input/*` directly, so your user must be in the `input` group:
+> `sudo usermod -aG input $USER`, then log out and back in.
+> The GUI is optional: without gtk4/libadwaita, `fenboard` builds as CLI-only (`-Dgui=disabled` to force it).
 
 ## Usage
 
@@ -71,6 +72,41 @@ fenboard swap         # Swap keyboard ↔ mouse positions
 fenboard set color-active ff0000ff   # Set active color (RRGGBBAA)
 fenboard reload       # Reload config from disk
 ```
+
+### Controller
+
+A gamepad diagram (sticks, triggers, bumpers, D-pad, face buttons, Select/Start/Guide) placed right of the keyboard and mouse.
+Read straight from evdev (libinput ignores gamepads); hotplug supported, up to 4 pads. Works with Xbox-style (XInput) and generic HID layouts.
+
+```sh
+fenboard set controller auto   # default: visible only while a gamepad is connected
+fenboard set controller on     # always visible
+fenboard set controller off    # hidden, devices closed
+fenboard set controller_scale 1.3
+```
+
+Manual layout uses `controller_offset_x` / `controller_offset_y`. Face buttons use Xbox labels (A = bottom). X/Y follow the button codes most pads send (`BTN_X` = X, `BTN_Y` = Y); if X and Y look swapped on your pad (common with PlayStation/Nintendo drivers), set `controller_swap_xy = on`.
+
+### Match timer
+
+Two stopwatches (PLAYER 1 / PLAYER 2, `MM:SS.mmm`) on their own click-through panel at the top-center of the screen.
+
+| Input | Action |
+|---|---|
+| F1 / F2 | Select player 1 / 2 |
+| Mouse thumb button | Start/pause the selected player |
+| Super+A / Super+S | Reset player 1 / 2 |
+
+```sh
+fenboard match toggle|start|pause [1|2]   # no number = selected player
+fenboard match switch [1|2]
+fenboard match winner 1|2                  # freeze that player's time
+fenboard match reset [1|2]                 # no number = both
+fenboard match status
+```
+
+Config: `timer_enabled` (on/off), `timer_offset_x`, `timer_offset_y` (top margin), `timer_scale`, `timer_font_size`.
+Hotkeys are ignored while the timer is off. Times are not saved across restarts.
 
 ### Autostart (Hyprland)
 
